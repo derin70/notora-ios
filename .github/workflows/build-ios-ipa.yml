@@ -22,7 +22,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build ComposeApp iOS Arm64 Static Framework & Resources
-        run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64 :composeApp:copyComposeResourcesForIosArm64 --no-daemon || ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --no-daemon
+        run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --no-daemon
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -49,23 +49,17 @@ jobs:
       - name: Copy Compose Multiplatform Resources into .app bundle
         run: |
           APP_PATH="iosApp/build/DerivedData/Build/Products/Release-iphoneos/Notora.app"
-          RES_SRC="composeApp/build/compose/cocoapods/compose-resources"
-          if [ -d "$RES_SRC" ]; then
-            cp -R "$RES_SRC" "$APP_PATH/compose-resources"
+          DEST_RES="$APP_PATH/compose-resources/composeResources/notora.composeapp.generated.resources"
+          mkdir -p "$DEST_RES"
+          PREP_SRC="composeApp/build/generated/compose/resourceGenerator/preparedResources/commonMain/composeResources"
+          if [ -d "$PREP_SRC" ]; then
+            cp -R "$PREP_SRC/"* "$DEST_RES/"
           fi
-          # Also check standard CMP iosArm64 resources output
-          for dir in composeApp/build/generated/compose/resourceGenerator/assembledResources/*; do
-            if [ -d "$dir" ]; then
-              mkdir -p "$APP_PATH/compose-resources"
-              cp -R "$dir/"* "$APP_PATH/compose-resources/" || true
-            fi
-          done
-          # Embed framework compose-resources if generated alongside releaseFramework
           FW_RES="composeApp/build/bin/iosArm64/releaseFramework/ComposeApp.framework/compose-resources"
           if [ -d "$FW_RES" ]; then
-            mkdir -p "$APP_PATH/compose-resources"
             cp -R "$FW_RES/"* "$APP_PATH/compose-resources/" || true
           fi
+          find "$APP_PATH/compose-resources" -maxdepth 4
 
       - name: Package Unsigned Notora-iOS.ipa (Ready for Sideloadly / AltStore / SideStore)
         run: |

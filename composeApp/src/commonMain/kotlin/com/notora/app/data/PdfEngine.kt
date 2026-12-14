@@ -15,12 +15,17 @@ expect fun <T> withCacheLock(block: () -> T): T
  * on Windows Desktop, Android (Honor Pad X9), and iOS (iPhone).
  */
 object PdfBitmapCache {
-    private val pageCache = LinkedHashMap<String, ImageBitmap>(12, 0.75f, true)
-    private val thumbCache = LinkedHashMap<String, ImageBitmap>(36, 0.75f, true)
+    private val pageCache = LinkedHashMap<String, ImageBitmap>()
+    private val thumbCache = LinkedHashMap<String, ImageBitmap>()
 
-    fun getPage(key: String): ImageBitmap? = withCacheLock { pageCache[key] }
+    fun getPage(key: String): ImageBitmap? = withCacheLock {
+        val hit = pageCache.remove(key) ?: return@withCacheLock null
+        pageCache[key] = hit
+        hit
+    }
 
     fun putPage(key: String, bmp: ImageBitmap) = withCacheLock {
+        pageCache.remove(key)
         pageCache[key] = bmp
         if (pageCache.size > 10) {
             val eldest = pageCache.entries.iterator().next().key
@@ -28,9 +33,14 @@ object PdfBitmapCache {
         }
     }
 
-    fun getThumb(key: String): ImageBitmap? = withCacheLock { thumbCache[key] }
+    fun getThumb(key: String): ImageBitmap? = withCacheLock {
+        val hit = thumbCache.remove(key) ?: return@withCacheLock null
+        thumbCache[key] = hit
+        hit
+    }
 
     fun putThumb(key: String, bmp: ImageBitmap) = withCacheLock {
+        thumbCache.remove(key)
         thumbCache[key] = bmp
         if (thumbCache.size > 36) {
             val eldest = thumbCache.entries.iterator().next().key
