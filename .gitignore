@@ -1,0 +1,17 @@
+.gradle/
+build/
+composeApp/build/
+iosApp/build/
+iosApp/iosApp.xcodeproj/
+local.properties
+signing/
+*.apk
+*.ipa
+*.jks
+.idea/
+*.iml
+.DS_Store
+ios_tools/
+promo_screenshots/
+*.idsig
+*.exe

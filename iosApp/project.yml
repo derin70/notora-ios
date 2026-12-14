@@ -1,0 +1,54 @@
+name: iosApp
+options:
+  bundleIdPrefix: com.notora
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  Notora:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.notora.studio
+        PRODUCT_NAME: Notora
+        MARKETING_VERSION: "9.2.0"
+        CURRENT_PROJECT_VERSION: "12"
+        INFOPLIST_FILE: iosApp/Info.plist
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/../composeApp/build/bin/iosArm64/releaseFramework"
+          - "$(PROJECT_DIR)/../composeApp/build/bin/iosSimulatorArm64/debugFramework"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "ComposeApp"
+          - "-framework"
+          - "PDFKit"
+          - "-framework"
+          - "UserNotifications"
+          - "-framework"
+          - "UniformTypeIdentifiers"
+          - "-framework"
+          - "Metal"
+          - "-framework"
+          - "QuartzCore"
+          - "-framework"
+          - "CoreGraphics"
+          - "-framework"
+          - "CoreText"
+          - "-framework"
+          - "UIKit"
+          - "-framework"
+          - "Foundation"
+          - "-ObjC"
+    dependencies:
+      - sdk: PDFKit.framework
+      - sdk: UserNotifications.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: Metal.framework
+      - sdk: QuartzCore.framework
