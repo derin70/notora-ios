@@ -17,6 +17,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: "gradle"
+
+      - name: Cache Kotlin/Native Konan Dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: ${{ runner.os }}-konan-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', 'composeApp/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-
 
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew

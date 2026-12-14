@@ -1208,13 +1208,6 @@ private fun AcrobatPdfWorkspace(
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
             } else {
-                val basePageWidth = when {
-                    state.isPdfFullscreen && isWide -> 920.dp
-                    isWide && !showSideNotes -> 760.dp
-                    isWide -> 640.dp
-                    else -> 360.dp
-                }
-                val scaledWidth = basePageWidth * zoomScale
                 val scrollEnabled = (studioMode == PdfStudioMode.READ || studioMode == PdfStudioMode.TEXT) && !isDraggingOverlay
 
                 BoxWithConstraints(
@@ -1223,23 +1216,34 @@ private fun AcrobatPdfWorkspace(
                         .fillMaxHeight()
                         .background(viewportBg)
                 ) {
-                    val contentW = maxOf(maxWidth, scaledWidth + 48.dp)
+                    val isPhone = maxWidth < 600.dp
+                    val hPad = if (isPhone) 8.dp else 24.dp
+                    val basePageWidth = when {
+                        state.isPdfFullscreen && isWide -> 920.dp
+                        isWide && !showSideNotes -> 760.dp
+                        isWide -> 640.dp
+                        else -> (maxWidth - hPad * 2).coerceIn(280.dp, 540.dp)
+                    }
+                    val scaledWidth = basePageWidth * zoomScale
+                    val contentW = maxOf(maxWidth, scaledWidth + hPad * 2)
+                    val allowHorizPan = zoomScale > 1.02f && (scaledWidth + hPad * 2) > maxWidth && scrollEnabled
+
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .twoFingerPinchZoom(doc.id) { zoomFactor, _ ->
                                 zoomScale = (zoomScale * zoomFactor).coerceIn(0.65f, 2.8f)
                             }
-                            .horizontalScroll(rememberScrollState(), enabled = scaledWidth + 48.dp > maxWidth && scrollEnabled)
+                            .horizontalScroll(rememberScrollState(), enabled = allowHorizPan)
                     ) {
                         if (viewMode == PdfViewMode.CONTINUOUS) {
                             LazyColumn(
                                 state = pagesListState,
                                 userScrollEnabled = scrollEnabled,
                                 modifier = Modifier.width(contentW).fillMaxHeight(),
-                                contentPadding = PaddingValues(vertical = 22.dp, horizontal = 24.dp),
+                                contentPadding = PaddingValues(vertical = if (isPhone) 12.dp else 22.dp, horizontal = hPad),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(20.dp)
+                                verticalArrangement = Arrangement.spacedBy(if (isPhone) 14.dp else 20.dp)
                             ) {
                             items(doc.pageCount, key = { "${doc.id}_$it" }) { pageIdx ->
                                 InteractivePdfPageCard(

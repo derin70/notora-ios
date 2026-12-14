@@ -13,8 +13,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.notora.studio
         PRODUCT_NAME: Notora
-        MARKETING_VERSION: "9.2.0"
-        CURRENT_PROJECT_VERSION: "12"
+        MARKETING_VERSION: "9.3.0"
+        CURRENT_PROJECT_VERSION: "13"
         INFOPLIST_FILE: iosApp/Info.plist
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"

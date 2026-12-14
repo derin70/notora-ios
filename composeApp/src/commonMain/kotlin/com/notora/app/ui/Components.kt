@@ -12,6 +12,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -307,13 +308,14 @@ fun VisualHeroBanner(
     val res = bannerResourceForKey(bannerKey) ?: Res.drawable.banner_workspace
     val shape = RoundedCornerShape(20.dp)
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
             .clip(shape)
             .border(1.dp, if (colors.isDark) colors.specular else colors.border, shape)
     ) {
+        val isCompactPhone = maxWidth < 460.dp
         Image(
             painter = painterResource(res),
             contentDescription = null,
@@ -343,7 +345,7 @@ fun VisualHeroBanner(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 26.dp, vertical = 20.dp),
+                .padding(horizontal = if (isCompactPhone) 15.dp else 26.dp, vertical = if (isCompactPhone) 14.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -354,33 +356,35 @@ fun VisualHeroBanner(
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White.copy(alpha = 0.13f))
                             .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 10.dp, vertical = 3.5.dp)
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
                     ) {
                         Text(
                             badge,
-                            fontSize = 10.sp,
+                            fontSize = if (isCompactPhone) 9.sp else 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFFF1F5F9),
-                            letterSpacing = 0.6.sp
+                            letterSpacing = 0.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.height(9.dp))
+                    Spacer(Modifier.height(if (isCompactPhone) 6.dp else 9.dp))
                 }
                 Text(
                     text = title,
-                    fontSize = 24.sp,
+                    fontSize = if (isCompactPhone) 19.sp else 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFF9FAFB),
-                    letterSpacing = (-0.6).sp,
+                    letterSpacing = (-0.5).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (subtitle.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = subtitle,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
+                        fontSize = if (isCompactPhone) 11.5.sp else 13.sp,
+                        lineHeight = if (isCompactPhone) 16.sp else 19.sp,
                         color = Color(0xFFD1D5DB),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -388,7 +392,7 @@ fun VisualHeroBanner(
                 }
             }
             if (action != null) {
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(if (isCompactPhone) 10.dp else 14.dp))
                 action()
             }
         }
@@ -466,51 +470,55 @@ fun SegmentedTabs(
 ) {
     val colors = LocalNotoraColors.current
     val outerShape = RoundedCornerShape(12.dp)
-    Row(
-        modifier = modifier
-            .clip(outerShape)
-            .background(colors.cardElevated)
-            .border(1.dp, colors.border, outerShape)
-            .padding(3.5.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        options.forEachIndexed { idx, label ->
-            val selected = idx == selectedIndex
-            val interactionSource = remember { MutableInteractionSource() }
-            val hovered by interactionSource.collectIsHoveredAsState()
-            val bg by animateColorAsState(
-                when {
-                    selected -> colors.card
-                    hovered -> colors.card.copy(alpha = 0.45f)
-                    else -> Color.Transparent
-                },
-                tween(180)
-            )
-            val bdr by animateColorAsState(
-                if (selected) (if (colors.isDark) colors.specular else colors.border) else Color.Transparent,
-                tween(180)
-            )
-            val txt by animateColorAsState(
-                if (selected) colors.textPrimary else colors.textSecondary,
-                tween(180)
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(bg)
-                    .border(1.dp, bdr, RoundedCornerShape(9.dp))
-                    .hoverable(interactionSource)
-                    .springClickable(0.95f) { onSelect(idx) }
-                    .padding(horizontal = 14.dp, vertical = 7.5.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 12.5.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = txt,
-                    maxLines = 1
+    BoxWithConstraints(modifier = modifier) {
+        val canScroll = constraints.hasBoundedWidth
+        Row(
+            modifier = Modifier
+                .clip(outerShape)
+                .background(colors.cardElevated)
+                .border(1.dp, colors.border, outerShape)
+                .then(if (canScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                .padding(3.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            options.forEachIndexed { idx, label ->
+                val selected = idx == selectedIndex
+                val interactionSource = remember { MutableInteractionSource() }
+                val hovered by interactionSource.collectIsHoveredAsState()
+                val bg by animateColorAsState(
+                    when {
+                        selected -> colors.card
+                        hovered -> colors.card.copy(alpha = 0.45f)
+                        else -> Color.Transparent
+                    },
+                    tween(180)
                 )
+                val bdr by animateColorAsState(
+                    if (selected) (if (colors.isDark) colors.specular else colors.border) else Color.Transparent,
+                    tween(180)
+                )
+                val txt by animateColorAsState(
+                    if (selected) colors.textPrimary else colors.textSecondary,
+                    tween(180)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(bg)
+                        .border(1.dp, bdr, RoundedCornerShape(9.dp))
+                        .hoverable(interactionSource)
+                        .springClickable(0.95f) { onSelect(idx) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = txt,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

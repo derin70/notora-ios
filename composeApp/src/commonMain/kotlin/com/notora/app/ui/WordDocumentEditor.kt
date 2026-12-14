@@ -47,6 +47,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -173,6 +175,8 @@ fun WordDocumentEditor(
 ) {
     val colors = LocalNotoraColors.current
     val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val doc = page.wordDoc
 
@@ -360,6 +364,10 @@ fun WordDocumentEditor(
                                     .springClickable(0.94f) {
                                         ribbonTab = idx
                                         wordDrawMode = if (idx == 2) 1 else 0
+                                        if (idx == 2) {
+                                            focusManager.clearFocus(force = true)
+                                            keyboardController?.hide()
+                                        }
                                     }
                                     .padding(horizontal = 12.dp, vertical = 5.5.dp)
                             ) {
@@ -404,6 +412,21 @@ fun WordDocumentEditor(
                                 if (focusMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
                                 contentDescription = "Odak Modu",
                                 tint = if (focusMode) colors.accent else colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.KeyboardHide,
+                                contentDescription = "Klavyeyi Kapat",
+                                tint = colors.textSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -764,7 +787,11 @@ fun WordDocumentEditor(
 
                 // Expandable Text Color Swatch Row
                 AnimatedVisibility(visible = showColorBar) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text("Metin Rengi:", fontSize = 11.5.sp, color = colors.textMuted)
                         WordTextColors.forEach { hex ->
                             Box(
@@ -787,7 +814,11 @@ fun WordDocumentEditor(
 
                 // Expandable Highlight Swatch Row
                 AnimatedVisibility(visible = showHighlightBar) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text("Metin Vurgusu:", fontSize = 11.5.sp, color = colors.textMuted)
                         WordHighlightColors.forEach { hex ->
                             Box(
@@ -873,7 +904,7 @@ fun WordDocumentEditor(
             }
         }
 
-        // 2. A4 WORD PAPER SHEET WORKSPACE (Always centered in Normal & Fullscreen + 2-Finger Pinch-Zoom!)
+        // 2. A4 WORD PAPER SHEET WORKSPACE (iPhone 17 Responsive Edge-to-Edge + Silky Vertical Scroll + 2-Finger Pinch-Zoom!)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -881,40 +912,47 @@ fun WordDocumentEditor(
                 .background(if (colors.isDark) Color(0xFF0A0C10) else Color(0xFFE4E7F0))
         ) {
             val deskW = maxWidth
-            val targetSheetW = (780f * zoomScale).coerceIn(320f, 1680f).dp
-            val innerW = maxOf(deskW, targetSheetW + 28.dp)
+            val isPhone = deskW < 600.dp
+            val hMargin = if (isPhone) 4.dp else 14.dp
+            val vMargin = if (isPhone) 8.dp else 22.dp
+            val baseSheetW = if (isPhone) (deskW - hMargin * 2).value.coerceAtLeast(300f) else 780f
+            val targetSheetW = (baseSheetW * zoomScale).coerceIn(280f, 1680f).dp
+            val innerW = maxOf(deskW, targetSheetW + hMargin * 2)
+            val allowHorizPan = zoomScale > 1.02f && (targetSheetW + hMargin * 2) > deskW && wordDrawMode == 0 && !isDraggingImage
+            val effectiveMarginDp = if (isPhone) (doc.margin.paddingDp * 0.42f).coerceIn(14f, 22f) else doc.margin.paddingDp.toFloat()
+            val sheetMinH = if (isPhone) 460.dp else 920.dp
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .twoFingerPinchZoom(page.id) { zoomFactor, _ ->
-                        zoomScale = (zoomScale * zoomFactor).coerceIn(0.65f, 2.4f)
+                        zoomScale = (zoomScale * zoomFactor).coerceIn(0.8f, 2.4f)
                     }
-                    .horizontalScroll(rememberScrollState(), enabled = targetSheetW + 28.dp > deskW && wordDrawMode == 0 && !isDraggingImage)
+                    .horizontalScroll(rememberScrollState(), enabled = allowHorizPan)
             ) {
                 Box(
                     modifier = Modifier
                         .width(innerW)
-                        .padding(vertical = 22.dp, horizontal = 14.dp),
+                        .padding(vertical = vMargin, horizontal = hMargin),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     Surface(
                         modifier = Modifier
-                            .width(minOf(targetSheetW, innerW - 28.dp))
-                            .heightIn(min = 920.dp)
+                            .width(minOf(targetSheetW, innerW - hMargin * 2))
+                            .heightIn(min = sheetMinH)
                             .onSizeChanged { sz ->
                                 wordCanvasSize = sz
-                                pageWidthDp = with(density) { sz.width.toDp().value }.coerceAtLeast(320f)
+                                pageWidthDp = with(density) { sz.width.toDp().value }.coerceAtLeast(280f)
                             },
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(if (isPhone) 10.dp else 6.dp),
                 color = paperBg,
                 border = BorderStroke(1.dp, if (doc.paperTheme == WordPaperTheme.DARK) colors.border else Color(0xFFD6DBE6)),
-                shadowElevation = 14.dp
+                shadowElevation = if (isPhone) 6.dp else 14.dp
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 920.dp)
+                        .heightIn(min = sheetMinH)
                         .pointerInput(Unit) {
                             detectTapGestures { selectedImageId = null }
                         }
@@ -925,7 +963,7 @@ fun WordDocumentEditor(
                             img = img,
                             selected = selectedImageId == img.id,
                             pageWidthDp = pageWidthDp,
-                            marginDp = doc.margin.paddingDp.toFloat(),
+                            marginDp = effectiveMarginDp,
                             onSelect = { selectedImageId = img.id },
                             onDragStateChange = { dragging, centered ->
                                 isDraggingImage = dragging
@@ -944,17 +982,17 @@ fun WordDocumentEditor(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = doc.margin.paddingDp.dp, vertical = (doc.margin.paddingDp * 0.85f).dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                            .padding(horizontal = effectiveMarginDp.dp, vertical = (effectiveMarginDp * 0.85f).dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         val visualTrans = remember(doc.spans, findQuery) {
                             WordSpanVisualTransformation(doc.spans, findQuery)
                         }
 
-                        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 560.dp)) {
+                        Box(modifier = Modifier.fillMaxWidth().heightIn(min = if (isPhone) 380.dp else 560.dp)) {
                             if (tfv.text.isEmpty()) {
                                 Text(
-                                    "Belgeni yazmaya başla...\n\nİpucu: Yukarıdan 'Fotoğraf Ekle' ile görsel ekleyip sayfa içinde sağa-sola sürükleyebilir ve köşesinden boyutlandırabilirsin. Metni seçip K / T / A, renk, fosforlu vurgu, başlık stilleri ve tablo kullanabilirsin.",
+                                    "Belgeni yazmaya başla...\n\nİpucu: Yukarıdan 'Fotoğraf Ekle' ile görsel ekleyip sayfa içinde sürükleyebilir ve boyutlandırabilirsin.",
                                     fontSize = doc.baseFontSizeSp.sp,
                                     lineHeight = (doc.baseFontSizeSp * doc.lineSpacingMult).sp,
                                     fontFamily = composeFontFamily,
@@ -983,7 +1021,7 @@ fun WordDocumentEditor(
                                     textAlign = composeTextAlign
                                 ),
                                 cursorBrush = SolidColor(colors.accent),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 560.dp)
+                                modifier = Modifier.fillMaxWidth().heightIn(min = if (isPhone) 380.dp else 560.dp)
                             )
                         }
 
@@ -1015,7 +1053,7 @@ fun WordDocumentEditor(
                             img = img,
                             selected = selectedImageId == img.id,
                             pageWidthDp = pageWidthDp,
-                            marginDp = doc.margin.paddingDp.toFloat(),
+                            marginDp = effectiveMarginDp,
                             onSelect = { selectedImageId = img.id },
                             onDragStateChange = { dragging, centered ->
                                 isDraggingImage = dragging
@@ -1092,6 +1130,23 @@ fun WordDocumentEditor(
                     }
                 }
             }
+                }
+            }
+            if (abs(zoomScale - 1.0f) > 0.05f) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.glass,
+                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.5f)),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                        .springClickable(0.92f) { zoomScale = 1.0f }
+                ) {
+                    Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Rounded.ZoomOutMap, contentDescription = null, tint = colors.accent, modifier = Modifier.size(13.dp))
+                        Text("%${(zoomScale * 100).roundToInt()} • Sıfırla", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                    }
                 }
             }
         }

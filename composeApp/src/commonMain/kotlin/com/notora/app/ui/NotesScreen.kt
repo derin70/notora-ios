@@ -44,6 +44,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -353,6 +355,8 @@ private fun NoteEditorPane(
     val coverColor = Color(page.coverColorHex)
     val coverRes = bannerResourceForKey(page.coverImageKey)
     val clipboard = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var copiedNotice by remember(page.id) { mutableStateOf(false) }
     var editorMode by remember(page.id) {
         mutableStateOf(
@@ -389,94 +393,165 @@ private fun NoteEditorPane(
         )
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = editorMode != 2 && !isDraggingWordImage),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Minimal Visual Cover Banner (Smoothly hides in Word Focus Mode!)
-        AnimatedVisibility(visible = !(editorMode == 0 && wordFocusMode)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(124.dp)
-                    .background(coverColor.copy(alpha = 0.2f))
-            ) {
-                if (coverRes != null) {
-                    Image(painter = painterResource(coverRes), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x55000000), Color(0xB8101218)))))
-                }
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (showBack) {
-                            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri", tint = Color.White)
-                            }
-                        }
-                        StatusPill(page.category, Color(0xFFE5E7EB))
-                        StatusPill("$wordCount kelime • ~$readMin dk", Color(0xFFD1D5DB))
-                        if (copiedNotice) StatusPill("Markdown kopyalandı", colors.success)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        IconButton(onClick = {
-                            clipboard.setText(AnnotatedString(state.exportNoteToMarkdown(page)))
-                            copiedNotice = true
-                        }) { Icon(Icons.Rounded.ContentCopy, contentDescription = "Markdown", tint = Color(0xFFE5E7EB), modifier = Modifier.size(18.dp)) }
-                        IconButton(onClick = { state.toggleNoteFavorite(page.id) }) {
-                            Icon(if (page.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, contentDescription = null, tint = if (page.isFavorite) colors.warning else Color(0xFFE5E7EB), modifier = Modifier.size(19.dp))
-                        }
-                        IconButton(onClick = onOpenMeta) { Icon(Icons.Rounded.Palette, contentDescription = "Kapak", tint = Color(0xFFE5E7EB), modifier = Modifier.size(19.dp)) }
-                        IconButton(onClick = { state.deleteNote(page.id); onBack() }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Sil", tint = colors.danger, modifier = Modifier.size(19.dp)) }
-                    }
-                }
-            }
-        }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isCompactPhone = maxWidth < 600.dp
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (editorMode == 0 && wordFocusMode) Modifier.fillMaxWidth()
-                    else Modifier.widthIn(max = if (editorMode == 0) 1120.dp else 880.dp)
-                )
-                .padding(horizontal = if (editorMode == 0) 18.dp else 24.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = editorMode != 2 && !isDraggingWordImage),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(coverColor.copy(alpha = 0.16f))
-                            .springClickable(0.92f) { onOpenMeta() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Description, contentDescription = null, tint = coverColor, modifier = Modifier.size(20.dp))
+            // Minimal Visual Cover Banner (Smoothly hides in Word Focus Mode!)
+            AnimatedVisibility(visible = !(editorMode == 0 && wordFocusMode)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isCompactPhone) 78.dp else 124.dp)
+                        .background(coverColor.copy(alpha = 0.2f))
+                ) {
+                    if (coverRes != null) {
+                        Image(painter = painterResource(coverRes), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x55000000), Color(0xB8101218)))))
                     }
-                    Spacer(Modifier.width(12.dp))
-                    BasicTextField(
-                        value = page.title,
-                        onValueChange = { state.updateNoteMeta(page.id, it, page.icon, page.category, page.coverColorHex) },
-                        textStyle = TextStyle(fontSize = 23.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, letterSpacing = (-0.4).sp),
-                        cursorBrush = SolidColor(colors.accent),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = if (isCompactPhone) 10.dp else 22.dp, vertical = if (isCompactPhone) 10.dp else 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())
+                        ) {
+                            if (showBack) {
+                                IconButton(
+                                    onClick = {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                        onBack()
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri", tint = Color.White)
+                                }
+                            }
+                            StatusPill(page.category, Color(0xFFE5E7EB))
+                            StatusPill("$wordCount kelime", Color(0xFFD1D5DB))
+                            if (!isCompactPhone) StatusPill("~$readMin dk", Color(0xFFD1D5DB))
+                            if (copiedNotice) StatusPill("Kopyalandı", colors.success)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(state.exportNoteToMarkdown(page)))
+                                    copiedNotice = true
+                                },
+                                modifier = Modifier.size(if (isCompactPhone) 34.dp else 40.dp)
+                            ) { Icon(Icons.Rounded.ContentCopy, contentDescription = "Markdown", tint = Color(0xFFE5E7EB), modifier = Modifier.size(17.dp)) }
+                            IconButton(
+                                onClick = { state.toggleNoteFavorite(page.id) },
+                                modifier = Modifier.size(if (isCompactPhone) 34.dp else 40.dp)
+                            ) {
+                                Icon(if (page.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, contentDescription = null, tint = if (page.isFavorite) colors.warning else Color(0xFFE5E7EB), modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = onOpenMeta,
+                                modifier = Modifier.size(if (isCompactPhone) 34.dp else 40.dp)
+                            ) { Icon(Icons.Rounded.Palette, contentDescription = "Kapak", tint = Color(0xFFE5E7EB), modifier = Modifier.size(18.dp)) }
+                            IconButton(
+                                onClick = { state.deleteNote(page.id); onBack() },
+                                modifier = Modifier.size(if (isCompactPhone) 34.dp else 40.dp)
+                            ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Sil", tint = colors.danger, modifier = Modifier.size(18.dp)) }
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (editorMode == 0 && wordFocusMode) Modifier.fillMaxWidth()
+                        else Modifier.widthIn(max = if (editorMode == 0) 1120.dp else 880.dp)
+                    )
+                    .padding(
+                        horizontal = if (isCompactPhone) 10.dp else if (editorMode == 0) 18.dp else 24.dp,
+                        vertical = if (isCompactPhone) 10.dp else 16.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactPhone) 10.dp else 12.dp)
+            ) {
+                if (isCompactPhone) {
+                    // iPhone 17 / Compact Phone: Full-width Title ABOVE full-width Mode Switcher (never squishes title!)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(coverColor.copy(alpha = 0.16f))
+                                .springClickable(0.92f) { onOpenMeta() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Description, contentDescription = null, tint = coverColor, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        BasicTextField(
+                            value = page.title,
+                            onValueChange = { state.updateNoteMeta(page.id, it, page.icon, page.category, page.coverColorHex) },
+                            textStyle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, letterSpacing = (-0.3).sp),
+                            cursorBrush = SolidColor(colors.accent),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    SegmentedTabs(
+                        options = listOf("Belge (Word)", "Bloklar", "Çizim (${page.drawings.size})"),
+                        selectedIndex = editorMode,
+                        onSelect = {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            editorMode = it
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(coverColor.copy(alpha = 0.16f))
+                                    .springClickable(0.92f) { onOpenMeta() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Description, contentDescription = null, tint = coverColor, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            BasicTextField(
+                                value = page.title,
+                                onValueChange = { state.updateNoteMeta(page.id, it, page.icon, page.category, page.coverColorHex) },
+                                textStyle = TextStyle(fontSize = 23.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, letterSpacing = (-0.4).sp),
+                                cursorBrush = SolidColor(colors.accent),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        SegmentedTabs(
+                            options = listOf("Belge (Word)", "Bloklar", "Çizim (${page.drawings.size})"),
+                            selectedIndex = editorMode,
+                            onSelect = {
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                editorMode = it
+                            }
+                        )
+                    }
                 }
-                Spacer(Modifier.width(10.dp))
-                SegmentedTabs(
-                    options = listOf("Belge (Word)", "Bloklar", "Çizim (${page.drawings.size})"),
-                    selectedIndex = editorMode,
-                    onSelect = { editorMode = it }
-                )
-            }
 
             HorizontalDivider(color = colors.borderSubtle)
 
@@ -656,8 +731,9 @@ private fun NoteEditorPane(
                 )
             }
 
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(72.dp))
         }
+    }
     }
 }
 

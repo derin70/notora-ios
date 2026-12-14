@@ -41,6 +41,9 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -97,6 +100,16 @@ fun NotoraApp(
 
     NotoraTheme(darkTheme = state.workspace.darkTheme) {
         val colors = LocalNotoraColors.current
+        val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val density = LocalDensity.current
+        val imeBottomPx = WindowInsets.ime.getBottom(density)
+        val isImeVisible = !isDesktop && imeBottomPx > 0
+
+        fun dismissKeyboard() {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
 
         if (showCommandPalette) {
             CommandPaletteDialog(
@@ -207,6 +220,7 @@ fun NotoraApp(
                     ) {
                         Scaffold(
                             containerColor = colors.canvas,
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
                             topBar = {
                                 Surface(color = colors.sidebar, modifier = Modifier.fillMaxWidth()) {
                                     Column {
@@ -214,20 +228,32 @@ fun NotoraApp(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .statusBarsPadding()
-                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                .padding(horizontal = 8.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                                IconButton(onClick = { dismissKeyboard(); scope.launch { drawerState.open() } }) {
                                                     Icon(Icons.Rounded.Menu, contentDescription = "Menü", tint = colors.textPrimary)
                                                 }
-                                                NotoraLogoImage(size = 25.dp)
-                                                Spacer(Modifier.width(9.dp))
-                                                Text(currentSection.label, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                                                NotoraLogoImage(size = 24.dp)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(currentSection.label, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
-                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                IconButton(onClick = { showCommandPalette = true }) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                if (isImeVisible) {
+                                                    FilledTonalButton(
+                                                        onClick = { dismissKeyboard() },
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                        modifier = Modifier.height(32.dp)
+                                                    ) {
+                                                        Icon(Icons.Rounded.KeyboardHide, contentDescription = "Klavyeyi Kapat", tint = colors.accent, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("Bitti", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.accent)
+                                                    }
+                                                }
+                                                IconButton(onClick = { dismissKeyboard(); showCommandPalette = true }) {
                                                     Icon(Icons.Rounded.Search, contentDescription = "Ara", tint = colors.textSecondary)
                                                 }
                                                 IconButton(onClick = { state.toggleDarkTheme() }) {
@@ -244,47 +270,57 @@ fun NotoraApp(
                                 }
                             },
                             bottomBar = {
-                                // Floating Glassmorphic Mobile Capsule Dock
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .navigationBarsPadding()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    contentAlignment = Alignment.Center
+                                // Hide mobile capsule dock cleanly while typing on iPhone so keyboard has full room!
+                                AnimatedVisibility(
+                                    visible = !isImeVisible,
+                                    enter = slideInVertically(tween(180)) { it } + fadeIn(tween(150)),
+                                    exit = slideOutVertically(tween(150)) { it } + fadeOut(tween(120))
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(22.dp),
-                                        color = colors.glass,
-                                        border = BorderStroke(1.dp, if (colors.isDark) colors.specular else colors.border),
-                                        shadowElevation = 14.dp
+                                    // Floating Glassmorphic Mobile Capsule Dock
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
-                                            horizontalArrangement = Arrangement.SpaceEvenly,
-                                            verticalAlignment = Alignment.CenterVertically
+                                        Surface(
+                                            shape = RoundedCornerShape(22.dp),
+                                            color = colors.glass,
+                                            border = BorderStroke(1.dp, if (colors.isDark) colors.specular else colors.border),
+                                            shadowElevation = 14.dp
                                         ) {
-                                            bottomItems.forEach { sec ->
-                                                val active = currentSection == sec
-                                                val bg by animateColorAsState(if (active) colors.accentSoft else Color.Transparent, tween(200))
-                                                val tint by animateColorAsState(if (active) colors.accent else colors.textSecondary, tween(200))
-                                                Column(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(bg)
-                                                        .springClickable(0.92f) { currentSection = sec }
-                                                        .padding(vertical = 6.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                ) {
-                                                    Icon(sec.icon, contentDescription = sec.shortLabel, tint = tint, modifier = Modifier.size(20.dp))
-                                                    Text(
-                                                        sec.shortLabel,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                        color = tint,
-                                                        maxLines = 1
-                                                    )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                bottomItems.forEach { sec ->
+                                                    val active = currentSection == sec
+                                                    val bg by animateColorAsState(if (active) colors.accentSoft else Color.Transparent, tween(200))
+                                                    val tint by animateColorAsState(if (active) colors.accent else colors.textSecondary, tween(200))
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(bg)
+                                                            .springClickable(0.92f) {
+                                                                dismissKeyboard()
+                                                                currentSection = sec
+                                                            }
+                                                            .padding(vertical = 5.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                    ) {
+                                                        Icon(sec.icon, contentDescription = sec.shortLabel, tint = tint, modifier = Modifier.size(20.dp))
+                                                        Text(
+                                                            sec.shortLabel,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                            color = tint,
+                                                            maxLines = 1
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -292,7 +328,12 @@ fun NotoraApp(
                                 }
                             }
                         ) { innerPadding ->
-                            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding)
+                                    .imePadding()
+                            ) {
                                 ScreenRouter(
                                     section = currentSection,
                                     state = state,
@@ -300,10 +341,38 @@ fun NotoraApp(
                                     isDesktop = isDesktop,
                                     initialTasksTab = initialTasksTab,
                                     initialNotesMode = initialNotesMode,
-                                    onNavigate = { currentSection = it },
-                                    onOpenCommandPalette = { showCommandPalette = true }
+                                    onNavigate = { dismissKeyboard(); currentSection = it },
+                                    onOpenCommandPalette = { dismissKeyboard(); showCommandPalette = true }
                                 )
                             }
+                        }
+                    }
+                }
+
+                // Floating iOS / Mobile Keyboard Dismiss Pill docked cleanly above the soft keyboard!
+                AnimatedVisibility(
+                    visible = isImeVisible,
+                    enter = fadeIn(tween(150)) + scaleIn(tween(160), initialScale = 0.9f),
+                    exit = fadeOut(tween(120)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .imePadding()
+                        .padding(end = 14.dp, bottom = 10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.glass,
+                        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.55f)),
+                        shadowElevation = 12.dp,
+                        modifier = Modifier.springClickable(0.92f) { dismissKeyboard() }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.KeyboardHide, contentDescription = "Klavyeyi Kapat", tint = colors.accent, modifier = Modifier.size(16.dp))
+                            Text("Klavyeyi Kapat", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                         }
                     }
                 }
